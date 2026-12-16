@@ -1,0 +1,12 @@
+min_version = "2026.12.5"
+
+[settings]
+minimum_release_age = "7d"
+
+[tools]
+go-jsonnet = "0.22.0"
+jsonnet-bundler = "0.6.0"
+yq = "4.54.1"
+
+[tasks.setup]
+description = "Install the pinned tools"
