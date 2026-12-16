@@ -35,3 +35,13 @@ jobs:
           jsonnet-dir: ./testdata/
           generated-dir: ./testdata/generated/
           convert-to-yaml: true
+      - uses: ./
+        id: invalid
+        name: Fail on invalid Jsonnet outside vendor
+        continue-on-error: true
+        with:
+          jsonnet-dir: ./testdata/vendor/
+          generated-dir: ./testdata/generated/
+      - name: Check that invalid Jsonnet failed the action
+        if: steps.invalid.outcome != 'failure'
+        run: exit 1
