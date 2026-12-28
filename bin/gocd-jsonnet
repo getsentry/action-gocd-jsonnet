@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	printf 'usage: %s fmt|lint|clean|render-multiple|render-single|to-yaml|check-changes\n' "$0" >&2
+	exit 2
+}
+
+jsonnet_sources() {
+	vendor=$(printf '%s/vendor/*' "$JSONNET_DIR" | tr -s /)
+	find "$JSONNET_DIR" -type f \( "$@" \) ! -path "$vendor"
+}
+
+for_each_file() {
+	files=$1
+	label=$2
+	shift 2
+	while IFS= read -r file; do
+		[ -n "$file" ] || continue
+		printf '\n%s: %s\n\n' "$label" "$file"
+		"$@" "$file" </dev/null
+	done <<EOF
+$files
+EOF
+}
+
+check_format() {
+	if ! jsonnetfmt --test -- "$1"; then
+		printf "\n\n⚠️ Please run 'jsonnetfmt -i **/*.jsonnet && jsonnetfmt -i **/*.libsonnet' to fix formatting issues.\n\n"
+		exit 1
+	fi
+}
+
+render() {
+	files=$(jsonnet_sources -name '*.jsonnet')
+	for_each_file "$files" '🖨️ Rendering' jsonnet -J "$JSONNET_DIR/vendor" "$@" --
+}
+
+check_changes() {
+	status=$(git status --porcelain)
+	if [ -n "$status" ]; then
+		git status
+		exit 1
+	fi
+}
+
+[ "$#" -eq 1 ] || usage
+case "$1" in
+fmt)
+	files=$(jsonnet_sources -name '*.libsonnet' -o -name '*.jsonnet')
+	for_each_file "$files" '📋 Checking format of' check_format
+	;;
+lint)
+	files=$(jsonnet_sources -name '*.libsonnet' -o -name '*.jsonnet')
+	for_each_file "$files" '🔬 Linting' jsonnet-lint -J "$JSONNET_DIR/vendor" --
+	;;
+clean)
+	: "${GENERATED_DIR:?}"
+	rm -rf -- "$GENERATED_DIR"
+	mkdir -p -- "$GENERATED_DIR"
+	;;
+render-multiple) render --ext-code output-files=true -m "$GENERATED_DIR" ;;
+render-single) render --ext-code output-files=false -o "$GENERATED_DIR/all-pipelines.yaml" ;;
+to-yaml)
+	files=$(find "$GENERATED_DIR" -type f -name '*.yaml')
+	for_each_file "$files" '💱 Converting to yaml' yq -p json -o yaml -i --
+	;;
+check-changes) check_changes ;;
+*) usage ;;
+esac
